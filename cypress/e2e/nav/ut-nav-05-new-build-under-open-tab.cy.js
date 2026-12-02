@@ -7,9 +7,9 @@ import { songsPage } from '../../pages/screens.js';
 
 const SONGS_CHUNK = /\/assets\/SongsPage-[^/]+\.js/;
 
-// F-07: with the chunk really gone, the build reloads in a loop, and Cypress reports each reload
-// past its redirection limit as an error of the app, even during the cleanup hooks. The test
-// itself still fails on its assertions; this only keeps the loop from failing the hooks too.
+// If the app ever reloads in a loop again (it did once, with the chunk really gone), Cypress reports
+// each reload past its redirection limit as an error of the app, even during the cleanup hooks. The
+// test still fails on its assertions; this only keeps such a loop from failing the hooks too.
 Cypress.on('uncaught:exception', (error) =>
   /redirected to .* more than \d+ times/.test(error.message) ? false : undefined,
 );
@@ -45,7 +45,7 @@ describe('UT-NAV-05 A new build under an open tab', { tags: ['@nav', '@prodimage
     });
   });
 
-  it('UT-NAV-05-N1 No reload loop', { tags: ['@p3', '@notfound', '@mock', '@known-issue', '@F-07'] }, () => {
+  it('UT-NAV-05-N1 No reload loop', { tags: ['@p3', '@notfound', '@mock'] }, () => {
     const prod = Cypress.expose('PROD_IMAGE_URL');
     // nginx caches hashed chunks for a long time, and test isolation doesn't clear Chrome's HTTP
     // cache: without this, a chunk an earlier test loaded never reaches the network (or the mock).

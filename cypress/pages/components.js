@@ -27,7 +27,8 @@ export const header = {
   navLink: (name) => header.main().findByRole('link', { name }),
   logo: () => cy.findByRole('link', { name: 'Runlist, Home' }),
   newPlaylist: () => header.bar().findByRole('button', { name: 'New playlist' }),
-  accountMenu: () => cy.findByRole('button', { name: 'Account menu' }),
+  // "Account menu, AG": the name also holds the initials it shows (UI-Design.md D-17).
+  accountMenu: () => cy.findByRole('button', { name: /^Account menu/ }),
   openAccountMenu() {
     header.accountMenu().click();
     return cy.findByRole('menu');

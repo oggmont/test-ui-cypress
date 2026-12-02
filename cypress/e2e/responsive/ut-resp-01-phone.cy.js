@@ -22,7 +22,7 @@ describe('UT-RESP-01 Phone layout', { tags: ['@resp', '@phone'], ...PHONE }, () 
       cy.fastLogin(me, '/');
       for (const name of ['Home', 'Songs', 'Discover', 'Me']) tabBar.tab(name).should('be.visible');
       cy.findByRole('navigation', { name: 'Main' }).should('not.exist');
-      cy.findByRole('button', { name: 'Account menu' }).should('not.exist');
+      cy.findByRole('button', { name: /^Account menu/ }).should('not.exist');
       header.newPlaylist().should('be.visible');
     });
   });

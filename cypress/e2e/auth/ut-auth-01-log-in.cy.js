@@ -89,7 +89,7 @@ describe('UT-AUTH-01 Log in', { tags: '@auth' }, () => {
       .and('have.attr', 'spellcheck', 'false');
   });
 
-  it('UT-AUTH-01-E1 Both empty', { tags: ['@p2', '@empty', '@known-issue', '@F-01'] }, () => {
+  it('UT-AUTH-01-E1 Both empty', { tags: ['@p2', '@empty'] }, () => {
     loginPage.visit();
     loginPage.submit().click();
     loginPage.error(loginPage.username()).should('have.text', 'Enter your username or email.');

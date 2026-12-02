@@ -34,14 +34,14 @@ describe('UT-PL-03 Playlist page signed out', { tags: '@pl' }, () => {
     loginPrompt.logIn().should('be.visible');
   });
 
-  it('UT-PL-03-U2 Log in comes back here', { tags: ['@p2', '@unauth', '@known-issue', '@F-02'] }, () => {
+  it('UT-PL-03-U2 Log in comes back here', { tags: ['@p2', '@unauth'] }, () => {
     const { pl } = data();
     fresh().then((me) => {
       openPublic();
       playlistPage.favorite().click();
       loginPrompt.logIn().click();
       cy.atPath('/login');
-      // The design: the dialog is gone and the Login form is usable (F-02: it stays open on top).
+      // The dialog is gone and the Login form is usable.
       loginPrompt.dialog().should('not.exist');
       loginPage.logIn(me.username, me.password);
       cy.atPath(`/playlists/${pl.public.id}`);

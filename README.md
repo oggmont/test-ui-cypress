@@ -49,7 +49,7 @@ make report       # Allure report of the last run → reports/allure-report/inde
 | CI              | GitHub Actions, **manual only**, free tier: the whole dev stack in the runner, optional **parallel shards** with `cypress-split` (no paid cloud)  |
 | Quality         | ESLint (+ `eslint-plugin-cypress`), Prettier, actionlint; a **coverage check** that every design case has a test and every test is tagged right   |
 
-The UI on `main` differs from the design in a few places. Those tests still assert the design, carry the tags `@known-issue` and `@F-nn`, and are listed in [docs/FINDINGS.md](docs/FINDINGS.md). Their failure doesn't fail the run, and their passing does ("fixed? remove the tag").
+Where the UI differs from the design, the tests still assert the design, carry the tags `@known-issue` and `@F-nn`, and are listed in [docs/FINDINGS.md](docs/FINDINGS.md). Their failure doesn't fail the run, and their passing does ("fixed? remove the tag"). The suite found seven such differences; six have been fixed in the UI, one (F-03) is open.
 
 ## Running
 

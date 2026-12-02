@@ -18,8 +18,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-/** Findings that show up on some runs only (they depend on generated usernames). */
-const INTERMITTENT = new Set(['F-05']);
+/** Findings that show up on some runs only (e.g. ones that depend on generated usernames). None open now. */
+const INTERMITTENT = new Set([]);
 
 const args = process.argv.slice(2);
 const files = args.length
