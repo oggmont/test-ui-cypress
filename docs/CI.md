@@ -78,8 +78,7 @@ On the run's page:
 
 The pipeline uses only free things: GitHub-hosted `ubuntu-latest` runners, the Actions cache (Docker layers, the Cypress binary, npm) and artifacts. It doesn't use Cypress Cloud or any paid service.
 
-- **Public repository:** Actions minutes are free and unlimited.
-- **Private repository:** the free plan includes **2,000 minutes a month**. One run with 1 shard takes about 25–35 minutes. Each extra shard adds a runner with its own stack build (about 6–10 minutes) plus its share of the tests, so `shards=3` costs more minutes in total than `shards=1`, though it finishes sooner. A smoke run (`priority=p1`) takes about 8 minutes.
+- This repository is public, so its Actions minutes on standard runners are free and unlimited. (A private fork on the free plan gets **2,000 minutes a month**.) One run with 1 shard takes about 25–35 minutes. Each extra shard adds a runner with its own stack build (about 6–10 minutes) plus its share of the tests, so `shards=3` costs more minutes in total than `shards=1`, though it finishes sooner. A smoke run (`priority=p1`) takes about 8 minutes.
 - Artifacts are kept 14 days, and the cache is evicted by GitHub when it outgrows 10 GB. Neither costs anything on the free plan.
 - `concurrency` keeps one run per branch at a time, so a second click queues instead of doubling the minutes.
 

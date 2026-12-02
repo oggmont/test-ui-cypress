@@ -3,7 +3,7 @@
  *
  * Every setting comes from the environment, then `.env` (git-ignored), then the defaults below.
  * The suite refuses to start unless the UI, the API and the production image are all on this
- * machine or on the local Docker network: prod (GCP, free tier, real data) is never reachable.
+ * machine or on the local Docker network: prod is never reachable.
  */
 import crypto from 'node:crypto';
 import path from 'node:path';

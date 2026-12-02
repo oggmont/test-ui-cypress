@@ -6,7 +6,7 @@ Everything runs on **this machine against the local dev stack**, in **Chrome**. 
 
 ```bash
 nvm use            # Node from .nvmrc (22.12+ works)
-make install       # npm ci; the Cypress binary is downloaded once to ~/Library/Caches/Cypress
+make install       # npm ci; the Cypress binary is downloaded once to its cache folder
 make env           # .env from .env.example; copies APP_ADMIN_* from ../restapi-spring-runlist/.env (not shown)
 ```
 
@@ -79,7 +79,7 @@ Each run creates its own users (`t<run>.owner`, `t<run>.f12`…; `<run>` is 6 he
 - after **every test**, the users that test created (fresh users and sign-ups through the form), passed or failed;
 - at the **end of the run** (`after:run`, also in `cypress open` when you close it), the fixture users and anything left.
 
-`DELETE /me` cascades to their playlists and favorites. The seed's data (`oscargm` and his playlists) is only ever read.
+`DELETE /me` cascades to their playlists and favorites. The seed's data (its admin account and that account's playlists) is only ever read.
 
 A run you **interrupt** (Ctrl+C, closing the terminal, killing the process, or piping the output into `head`) skips the final cleanup. To check and clean:
 

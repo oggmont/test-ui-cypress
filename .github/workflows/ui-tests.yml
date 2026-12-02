@@ -1,6 +1,6 @@
 # Runlist UI tests (Cypress, Chrome headless) against an ephemeral dev stack: PostgreSQL
 # (db-postgresql-runlist), the API (restapi-spring-runlist) and the web UI (ui-react-runlist) run in
-# Docker inside each runner, and the tests open http://localhost:5173. prod (GCP) is never reached:
+# Docker inside each runner, and the tests open http://localhost:5173. prod is never reached:
 # the URLs are fixed to the runner, and the suite refuses any other host.
 #
 # Manual only: Actions → "UI tests" → Run workflow (or: gh workflow run ui-tests.yml -f priority=p1).

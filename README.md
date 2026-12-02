@@ -4,7 +4,7 @@ End-to-end tests of the **Runlist web UI** ([ui-react-runlist](https://github.co
 
 Every case of the design (§11 and §12, **256 cases**, 268 tests) has a test, named after its ID (`UT-SONG-02-H1 Search as you type`) and tagged with its priority, category and area. Page objects hold every locator; tests read like the design's tables.
 
-> **Dev only.** The suite runs against the local Docker stack (UI `:5173`, API `:8081`) or a throwaway stack inside a GitHub Actions runner. It refuses to start if any URL points anywhere else, so prod (GCP, free tier, real data) is never touched.
+> **Dev only.** The suite runs against the local Docker stack (UI `:5173`, API `:8081`) or a throwaway stack inside a GitHub Actions runner. It refuses to start if any URL points anywhere else, so prod is never touched.
 
 ## Contents
 
