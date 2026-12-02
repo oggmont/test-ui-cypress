@@ -1,0 +1,367 @@
+# Runlist UI tests (Cypress, Chrome headless) against an ephemeral dev stack: PostgreSQL
+# (db-postgresql-runlist), the API (restapi-spring-runlist) and the web UI (ui-react-runlist) run in
+# Docker inside each runner, and the tests open http://localhost:5173. prod (GCP) is never reached:
+# the URLs are fixed to the runner, and the suite refuses any other host.
+#
+# Manual only: Actions → "UI tests" → Run workflow (or: gh workflow run ui-tests.yml -f priority=p1).
+# Free tier: ubuntu-latest runners only, no paid services (no Cypress Cloud: shards are split with
+# cypress-split); a single shard takes ~25–35 min, artifacts are kept 14 days, Docker layers and the
+# Cypress binary are cached in the free Actions cache. Each shard is a runner with its own stack, so
+# shards multiply the minutes used: free for public repos; a private repo spends its monthly quota.
+# Locally: `make pipeline` runs the same steps; `make act` runs this file with nektos/act.
+name: UI tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      priority:
+        description: 'Priorities: p1 (smoke) · p1,p2 (every build) · empty = everything'
+        required: false
+        default: ''
+      area:
+        description: 'Areas, e.g. auth,home (empty: all)'
+        required: false
+        default: ''
+      case:
+        description: 'Case or flow ID prefixes, e.g. UT-PL-04 or UT-AUTH-01;UT-SIGN-01 (empty: all)'
+        required: false
+        default: ''
+      tags:
+        description: 'Only tests with one of these tags, e.g. intercept,mock (empty: all)'
+        required: false
+        default: ''
+      shards:
+        description: 'Parallel runners (each starts its own dev stack; more shards = more minutes)'
+        type: choice
+        options: ['1', '2', '3', '4']
+        default: '1'
+      prodimage:
+        description: "Also build the UI's production image (nginx, :8082) and run the prodimage cases"
+        type: boolean
+        default: false
+      seed:
+        description: "Run the seed cases (read the seed's admin; this throwaway stack has its password)"
+        type: boolean
+        default: true
+      fail_on_known_issues:
+        description: 'Also fail on the known UI differences of docs/FINDINGS.md'
+        type: boolean
+        default: false
+      retries:
+        description: 'Retry a failed test this many times (a retried pass is reported as flaky)'
+        type: choice
+        options: ['0', '1', '2']
+        default: '0'
+      ui_ref:
+        description: 'ui-react-runlist branch, tag or SHA'
+        required: false
+        default: 'main'
+      api_ref:
+        description: 'restapi-spring-runlist branch, tag or SHA'
+        required: false
+        default: 'main'
+      db_ref:
+        description: 'db-postgresql-runlist branch, tag or SHA'
+        required: false
+        default: 'main'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan the shards
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.shards.outputs.list }}
+    steps:
+      - name: One matrix entry per shard
+        id: shards
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: echo "list=[$(seq 0 $((${SHARDS:-1} - 1)) | paste -sd, -)]" >> "$GITHUB_OUTPUT"
+
+  ui-tests:
+    name: UI tests (Chrome, shard ${{ matrix.shard }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    env:
+      STACK_DIR: ${{ github.workspace }}/stack
+      CI: 'true'
+      # cypress-split: this runner's share of the selected specs.
+      SPLIT: ${{ inputs.shards }}
+      SPLIT_INDEX: ${{ matrix.shard }}
+    steps:
+      # The dev stack of this runner. Under act (local runs) the job joins the developer's Docker
+      # network (make act passes --network music-db_default) and reaches the containers by name.
+      - name: Point the tests at the dev stack
+        run: |
+          if [ -n "${ACT:-}" ]; then
+            ui=http://music-ui:5173; api=http://music-api:8080/api/v1; prod=http://music-ui-prod:8080
+          else
+            ui=http://localhost:5173; api=http://localhost:8081/api/v1; prod=http://localhost:8082
+          fi
+          { echo "UI_URL=$ui"; echo "API_URL=$api"; echo "PROD_IMAGE_URL=$prod"; } >> "$GITHUB_ENV"
+          echo "Tests run against UI $ui and API $api"
+
+      - name: Check out the tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out the database
+        if: ${{ !env.ACT }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: oggmont/db-postgresql-runlist
+          ref: ${{ inputs.db_ref }}
+          path: stack/db-postgresql-runlist
+
+      - name: Check out the API
+        if: ${{ !env.ACT }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: oggmont/restapi-spring-runlist
+          ref: ${{ inputs.api_ref }}
+          path: stack/restapi-spring-runlist
+
+      - name: Check out the UI
+        if: ${{ !env.ACT }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: oggmont/ui-react-runlist
+          ref: ${{ inputs.ui_ref }}
+          path: stack/ui-react-runlist
+
+      - name: Check out the test design (for the coverage check)
+        if: ${{ !env.ACT && matrix.shard == 0 }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: oggmont/design-system-runlist
+          path: stack/design-system-runlist
+
+      # Throwaway settings for a stack that lives as long as this job: nothing here is a real
+      # secret, and none of it is prod's. The admin password is masked in the logs anyway.
+      - name: Configure the stack
+        if: ${{ !env.ACT }}
+        run: |
+          admin_password="ci-$(openssl rand -hex 16)"
+          echo "::add-mask::$admin_password"
+          cat > "$STACK_DIR/db-postgresql-runlist/.env" <<ENV
+          POSTGRES_USER=music
+          POSTGRES_PASSWORD=music
+          POSTGRES_DB=music_db
+          POSTGRES_PORT=55432
+          ADMINER_PORT=8080
+          ENV
+          cat > "$STACK_DIR/restapi-spring-runlist/.env" <<ENV
+          DB_NAME=music_db
+          DB_USER=music
+          DB_PASSWORD=music
+          SERVER_PORT=8081
+          APP_JWT_SECRET=$(openssl rand -base64 48)
+          APP_ADMIN_USERNAME=oscargm
+          APP_ADMIN_PASSWORD=$admin_password
+          ENV
+          {
+            echo "APP_ADMIN_USERNAME=oscargm"
+            echo "APP_ADMIN_PASSWORD=$admin_password"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        if: ${{ !env.ACT }}
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The images are built with a layer cache (GitHub Actions cache, free), so later runs only
+      # rebuild what changed. docker compose then starts them without building.
+      - name: Build the API image
+        if: ${{ !env.ACT }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: stack/restapi-spring-runlist
+          load: true
+          push: false
+          tags: api-spring-music:latest
+          cache-from: type=gha,scope=runlist-api
+          cache-to: type=gha,scope=runlist-api,mode=max
+
+      - name: Build the UI dev-server image
+        if: ${{ !env.ACT }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: stack/ui-react-runlist
+          target: dev
+          load: true
+          push: false
+          tags: ui-react-music:dev
+          cache-from: type=gha,scope=runlist-ui-dev
+          cache-to: type=gha,scope=runlist-ui-dev,mode=max
+
+      - name: Build the UI production image (prodimage)
+        if: ${{ !env.ACT && inputs.prodimage }}
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: false
+        with:
+          context: stack/ui-react-runlist
+          target: prod
+          load: true
+          push: false
+          tags: ui-react-music:latest
+          cache-from: type=gha,scope=runlist-ui-prod
+          cache-to: type=gha,scope=runlist-ui-prod,mode=max
+
+      - name: Start the dev stack
+        if: ${{ !env.ACT }}
+        env:
+          DB_REPO: ${{ env.STACK_DIR }}/db-postgresql-runlist
+          API_REPO: ${{ env.STACK_DIR }}/restapi-spring-runlist
+          UI_REPO: ${{ env.STACK_DIR }}/ui-react-runlist
+          BUILD: 'false'
+        run: scripts/dev-stack.sh ${{ inputs.prodimage && 'up-prod' || 'up' }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # npm caches the package, not the Cypress binary it downloads (~500 MB): cache that too.
+      - name: Cache the Cypress binary
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      # GitHub's ubuntu-latest image has Chrome stable already; act's runner image doesn't.
+      - name: Set up Chrome (act only)
+        if: ${{ env.ACT }}
+        uses: browser-actions/setup-chrome@48ad923757ca74d66703209fe939badbdf80f2f4 # v2.2.0
+        with:
+          install-dependencies: true
+
+      - name: Install the dependencies (package-lock.json)
+        run: |
+          npm ci --no-audit --no-fund
+          npx cypress verify
+
+      - name: Static checks (ESLint, Prettier, every design case has a test, tag rules)
+        if: ${{ matrix.shard == 0 }}
+        run: |
+          npx eslint .
+          npx prettier . --check
+          design="$STACK_DIR/design-system-runlist/UI-Test-Design.md"
+          if [ -f "$design" ]; then node scripts/coverage.js "$design"
+          else node scripts/coverage.js; fi
+
+      - name: Check the dev stack answers
+        env:
+          UI_REPO: ${{ env.STACK_DIR }}/ui-react-runlist
+        run: scripts/dev-stack.sh wait
+
+      - name: Run the UI tests (Cypress, Chrome headless)
+        env:
+          PRIORITY: ${{ inputs.priority }}
+          AREA: ${{ inputs.area }}
+          CASE: ${{ inputs.case }}
+          TAGS: ${{ inputs.tags }}
+          PRODIMAGE: ${{ inputs.prodimage }}
+          SEED: ${{ inputs.seed && !env.ACT }}
+          RETRIES: ${{ inputs.retries }}
+          KNOWN_ISSUES: ${{ inputs.fail_on_known_issues && 'fail' || 'xfail' }}
+        # A failing test must not stop the report: the quality gate decides.
+        run: npx cypress run --browser chrome || true
+
+      - name: Check every test user was deleted
+        if: ${{ !cancelled() && !env.ACT }}
+        run: scripts/dev-stack.sh leftovers
+
+      - name: Upload this shard's results
+        # act's artifact server doesn't speak upload-artifact v7; under act the reports are in reports/ already
+        if: ${{ !cancelled() && !env.ACT }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-${{ matrix.shard }}
+          path: |
+            reports/allure-results
+            reports/screenshots
+            reports/videos
+            reports/junit
+            reports/results*.json
+            reports/run-data.json
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Stack logs on failure
+        if: ${{ failure() && !env.ACT }}
+        run: |
+          docker logs --tail 200 music-api || true
+          docker logs --tail 100 music-ui || true
+
+      - name: Summary and quality gate (act only; on GitHub the report job does it)
+        if: ${{ !cancelled() && env.ACT }}
+        env:
+          KNOWN_ISSUES: ${{ inputs.fail_on_known_issues && 'fail' || 'xfail' }}
+        run: node scripts/results-summary.js
+
+      - name: Stop the dev stack
+        if: ${{ always() && !env.ACT }}
+        run: |
+          (cd "$STACK_DIR/ui-react-runlist" && docker compose --profile prod down -v) || true
+          (cd "$STACK_DIR/restapi-spring-runlist" && docker compose down -v) || true
+          (cd "$STACK_DIR/db-postgresql-runlist" && docker compose down -v) || true
+
+  report:
+    name: Report and quality gate
+    needs: ui-tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Collect every shard's results
+        if: ${{ !env.ACT }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: results-*
+          path: reports
+          merge-multiple: true
+
+      - name: Build the Allure report
+        if: ${{ !env.ACT }}
+        run: npx --yes allure@3 generate reports/allure-results
+
+      - name: Upload the report
+        if: ${{ !env.ACT }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: allure-report
+          path: reports/allure-report
+          retention-days: 14
+          if-no-files-found: warn
+
+      # Failures (and a known difference that now passes) fail the workflow.
+      - name: Summary and quality gate
+        if: ${{ !env.ACT }}
+        env:
+          KNOWN_ISSUES: ${{ inputs.fail_on_known_issues && 'fail' || 'xfail' }}
+        run: node scripts/results-summary.js
